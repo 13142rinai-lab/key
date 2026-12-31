@@ -1,108 +1,70 @@
-name: 泪羽云端卡密双APK编译
+name: Leiyu Dual APK Build
 
 on:
   workflow_dispatch:
   push:
-    branches: [main, master]
+    branches:
+      - main
+      - master
 
 permissions:
   contents: read
 
 jobs:
-  user:
-    name: 普通用户版
-    runs-on: ubuntu-latest
+  build:
+    name: Build Leiyu User and Admin APKs
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: android-actions/setup-android@v3
-
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: 修正工程模块
+      - name: Install Android SDK packages
+        shell: bash
         run: |
-          cat > projects/settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = 'LeiyuAuthApps'
-          include ':user', ':admin'
-          project(':user').projectDir = file('LeiyuUser/app')
-          project(':admin').projectDir = file('LeiyuAdmin/app')
-          EOF
+          SDKMANAGER="${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(find "${ANDROID_HOME}/cmdline-tools" -type f -name sdkmanager | head -n 1)"
+          fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            echo "sdkmanager was not found in ANDROID_HOME=${ANDROID_HOME}"
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null
+          "$SDKMANAGER" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: 编译普通版
-        run: gradle -p projects :user:app:assembleDebug
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: 泪羽普通用户版APK
-          path: projects/LeiyuUser/app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-
-  admin:
-    name: 管理员版
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-
-      - uses: android-actions/setup-android@v3
-
-      - uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
-
-      - name: 修正工程模块
+      - name: Verify project files
         run: |
-          cat > projects/settings.gradle <<'EOF'
-          pluginManagement {
-              repositories {
-                  google()
-                  mavenCentral()
-                  gradlePluginPortal()
-              }
-          }
-          dependencyResolutionManagement {
-              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
-              repositories {
-                  google()
-                  mavenCentral()
-              }
-          }
-          rootProject.name = 'LeiyuAuthApps'
-          include ':user', ':admin'
-          project(':user').projectDir = file('LeiyuUser/app')
-          project(':admin').projectDir = file('LeiyuAdmin/app')
-          EOF
+          test -f settings.gradle
+          test -f build.gradle
+          test -f LeiyuUser/app/src/main/java/com/leiyu/auth/MainActivity.java
+          test -f LeiyuAdmin/app/src/main/java/com/leiyu/auth/MainActivity.java
 
-      - name: 编译管理员版
-        run: gradle -p projects :admin:app:assembleDebug
+      - name: Build both debug APKs
+        run: gradle --no-daemon :user:assembleDebug :admin:assembleDebug
 
-      - uses: actions/upload-artifact@v4
+      - name: Upload user APK
+        uses: actions/upload-artifact@v4
         with:
-          name: 泪羽管理员版APK
-          path: projects/LeiyuAdmin/app/build/outputs/apk/debug/*.apk
+          name: Leiyu-User-APK
+          path: LeiyuUser/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload admin APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Leiyu-Admin-APK
+          path: LeiyuAdmin/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
