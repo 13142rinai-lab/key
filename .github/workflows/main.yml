@@ -1,71 +1,76 @@
-name: 泪羽云端卡密双 APK 编译
+name: 泪羽双 APK 自动编译
 
 on:
   workflow_dispatch:
   push:
     branches: [main, master]
-    paths:
-      - 'projects/**'
-      - '.github/workflows/main.yml'
 
 permissions:
   contents: read
 
 jobs:
-  build:
-    name: 编译两个 Android APK
+  build-user:
+    name: 编译普通用户版
     runs-on: ubuntu-latest
     steps:
-      - name: 拉取源码
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: 配置 JDK 17
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - name: 配置 Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-
-      - name: 定位 Android 工程
-        id: project
-        shell: bash
+      - name: 查找普通版工程
+        id: locate
         run: |
-          if [ -f "projects/settings.gradle" ]; then
-            echo "dir=projects" >> "$GITHUB_OUTPUT"
-          elif [ -f "settings.gradle" ]; then
-            echo "dir=." >> "$GITHUB_OUTPUT"
-          else
-            echo "找不到 settings.gradle。请确认源码目录结构。"
-            find . -maxdepth 3 -name settings.gradle -print
+          FILE=$(find . -name settings.gradle -o -name settings.gradle.kts | grep -Ei 'user|client|verify|普通' | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "找不到普通版工程，请检查项目目录"
             exit 1
           fi
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
 
-      - name: 生成 Gradle Wrapper
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: gradle wrapper --gradle-version 8.9
+      - name: 编译普通版
+        run: |
+          cd "${{ steps.locate.outputs.dir }}"
+          gradle assembleDebug
 
-      - name: 编译普通用户版
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: ./gradlew --no-daemon :LeiyuUser:app:assembleDebug
-
-      - name: 编译管理员版
-        working-directory: ${{ steps.project.outputs.dir }}
-        run: ./gradlew --no-daemon :LeiyuAdmin:app:assembleDebug
-
-      - name: 上传普通用户版 APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: 泪羽卡密验证器
-          path: ${{ steps.project.outputs.dir }}/LeiyuUser/app/build/outputs/apk/debug/*.apk
+          name: 泪羽普通用户版APK
+          path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
 
-      - name: 上传管理员版 APK
-        uses: actions/upload-artifact@v4
+  build-admin:
+    name: 编译管理员版
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
         with:
-          name: 泪羽卡密管理器
-          path: ${{ steps.project.outputs.dir }}/LeiyuAdmin/app/build/outputs/apk/debug/*.apk
+          distribution: temurin
+          java-version: '17'
+
+      - name: 查找管理员工程
+        id: locate
+        run: |
+          FILE=$(find . -name settings.gradle -o -name settings.gradle.kts | grep -Ei 'admin|manager|管理员' | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "找不到管理员版工程"
+            echo "仓库中的 Gradle 工程如下："
+            find . \( -name settings.gradle -o -name settings.gradle.kts \)
+            exit 1
+          fi
+          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+
+      - name: 编译管理员版
+        run: |
+          cd "${{ steps.locate.outputs.dir }}"
+          gradle assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 泪羽管理员版APK
+          path: '**/build/outputs/apk/debug/*.apk'
           if-no-files-found: error
