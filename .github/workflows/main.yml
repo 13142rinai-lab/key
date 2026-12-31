@@ -1,1 +1,46 @@
+name: 泪羽云端卡密双 APK 编译
 
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: 编译 Android APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 下载源码
+        uses: actions/checkout@v4
+
+      - name: 配置 JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: 配置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: 检查项目
+        run: |
+          echo "检查 Android 项目"
+          find . -name build.gradle -o -name build.gradle.kts
+
+      - name: 编译普通用户版
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - name: 上传 APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: 泪羽卡密测试APK
+          path: '**/build/outputs/apk/debug/*.apk'
+          if-no-files-found: error
