@@ -34,17 +34,14 @@ jobs:
           test -d "$ANDROID_HOME"
           ls "$ANDROID_HOME"
       
-      - name: Install Android SDK packages
+      - name: Diagnose Android SDK
         shell: bash
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
-          sdkmanager --version
-          yes | sdkmanager --licenses
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0"
+          command -v sdkmanager || true
+          ls -la "$ANDROID_HOME" || true
+          find "$ANDROID_HOME" -type f -name sdkmanager 2>/dev/null || true
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
