@@ -1,4 +1,4 @@
-name: 泪羽双 APK 自动编译
+name: 泪羽云端卡密双APK编译
 
 on:
   workflow_dispatch:
@@ -9,8 +9,8 @@ permissions:
   contents: read
 
 jobs:
-  build-user:
-    name: 编译普通用户版
+  user:
+    name: 普通用户版
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,29 +20,46 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 查找普通版工程
-        id: locate
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: 修正工程模块
         run: |
-          FILE=$(find . -name settings.gradle -o -name settings.gradle.kts | grep -Ei 'user|client|verify|普通' | head -n 1)
-          if [ -z "$FILE" ]; then
-            echo "找不到普通版工程，请检查项目目录"
-            exit 1
-          fi
-          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          cat > projects/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'LeiyuAuthApps'
+          include ':user', ':admin'
+          project(':user').projectDir = file('LeiyuUser/app')
+          project(':admin').projectDir = file('LeiyuAdmin/app')
+          EOF
 
       - name: 编译普通版
-        run: |
-          cd "${{ steps.locate.outputs.dir }}"
-          gradle assembleDebug
+        run: gradle -p projects :user:app:assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
           name: 泪羽普通用户版APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: projects/LeiyuUser/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
 
-  build-admin:
-    name: 编译管理员版
+  admin:
+    name: 管理员版
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -52,25 +69,40 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: 查找管理员工程
-        id: locate
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: 修正工程模块
         run: |
-          FILE=$(find . -name settings.gradle -o -name settings.gradle.kts | grep -Ei 'admin|manager|管理员' | head -n 1)
-          if [ -z "$FILE" ]; then
-            echo "找不到管理员版工程"
-            echo "仓库中的 Gradle 工程如下："
-            find . \( -name settings.gradle -o -name settings.gradle.kts \)
-            exit 1
-          fi
-          echo "dir=$(dirname "$FILE")" >> "$GITHUB_OUTPUT"
+          cat > projects/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'LeiyuAuthApps'
+          include ':user', ':admin'
+          project(':user').projectDir = file('LeiyuUser/app')
+          project(':admin').projectDir = file('LeiyuAdmin/app')
+          EOF
 
       - name: 编译管理员版
-        run: |
-          cd "${{ steps.locate.outputs.dir }}"
-          gradle assembleDebug
+        run: gradle -p projects :admin:app:assembleDebug
 
       - uses: actions/upload-artifact@v4
         with:
           name: 泪羽管理员版APK
-          path: '**/build/outputs/apk/debug/*.apk'
+          path: projects/LeiyuAdmin/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
